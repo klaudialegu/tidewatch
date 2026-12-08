@@ -42,7 +42,7 @@ CRITICAL  Container fails its health checks  [probe-failing]
     4. Keep liveness checks shallow (is the process alive?); check dependencies in readiness only.
 ```
 
-The same report as JSON (`--json`) has `schema_version`, `context`, `namespace`, `counts` and `findings`, each finding with `rule_id`, `severity`, `title`, `object`, `container`, `summary`, `evidence`, `log_excerpt` and `next_steps`. See [ADR 0003](docs/decisions/0003-findings-report-contract.md).
+The same report as JSON (`--json`) has `schema_version`, `context`, `namespace`, `counts` and `findings`, each finding with `rule_id`, `pack`, `severity`, `title`, `object`, `container`, `summary`, `evidence`, `log_excerpt` and `next_steps`. See [ADR 0003](docs/decisions/0003-findings-report-contract.md).
 
 ## What it does
 
@@ -77,17 +77,15 @@ An app can look healthy to Kubernetes (running, ready, no restarts) while every 
 
 | Rule | Severity | Catches |
 |---|---|---|
-| `llm-upstream-auth-failed` | critical | The upstream API rejects the credentials (401/403). |
-| `llm-upstream-rate-limited` | warning | The upstream API is rate-limiting (429). |
-| `llm-upstream-timeout` | critical | Calls to the upstream API time out. |
-
-(The `llm-` prefix is historical: the rules match any upstream API call, not only language-model providers.)
+| `upstream-auth-failed` | critical | The upstream API rejects the credentials (401/403). |
+| `upstream-rate-limited` | warning | The upstream API is rate-limiting (429). |
+| `upstream-timeout` | critical | Calls to the upstream API time out. |
 
 ### Rule packs
 
-Rules come in packs. The **core pack** (the Kubernetes rules above) and the **upstream API** rules are built in. A **service pack** adds rules for one specific external service, matched only on that service's documented error codes, so its findings can name the exact cause (for example "out of credits" rather than "rate-limited"). A line a service pack matches isn't also reported by the generic upstream rules. One service pack exists today, for a voice API ([ADR 0006](docs/decisions/0006-provider-rules-from-documented-error-codes.md)).
+Rules come in packs. The **`core`** pack (the Kubernetes rules above) and the **`upstream`** pack (the upstream API rules) are built in. A **service pack** adds rules for one specific external service, matched only on that service's documented error codes, so its findings can name the exact cause (for example "out of credits" rather than "rate-limited"). A line a service pack matches isn't also reported by the generic upstream rules. One service pack exists today, for a voice API ([ADR 0006](docs/decisions/0006-provider-rules-from-documented-error-codes.md)).
 
-Today every pack is built in and runs on every scan; choosing packs per scan is on the roadmap.
+Each finding names its pack in the JSON report (`pack`), and a non-core rule's id starts with its pack's name. Today every pack is built in and runs on every scan; choosing packs per scan is on the roadmap.
 
 ### Severity
 

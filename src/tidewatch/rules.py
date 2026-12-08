@@ -23,16 +23,28 @@ class Rule:
     severity: Severity
     title: str
     fn: RuleFn
+    pack: str = "core"
 
 
 REGISTRY: dict[str, Rule] = {}
 
 
-def rule(rule_id: str, severity: Severity, title: str) -> Callable[[RuleFn], RuleFn]:
+# Rule packs: "core" (Kubernetes failures), "upstream" (failed calls to any external API) and one
+# pack per specific service, matched on that service's documented error codes (ADR 0006).
+# A non-core rule's id starts with its pack name.
+PACKS = ("core", "upstream", "elevenlabs")
+
+
+def rule(
+    rule_id: str, severity: Severity, title: str, pack: str = "core"
+) -> Callable[[RuleFn], RuleFn]:
+    if pack not in PACKS:
+        raise ValueError(f"unknown rule pack: {pack}")
+
     def register(fn: RuleFn) -> RuleFn:
         if rule_id in REGISTRY:
             raise ValueError(f"duplicate rule id: {rule_id}")
-        REGISTRY[rule_id] = Rule(rule_id, severity, title, fn)
+        REGISTRY[rule_id] = Rule(rule_id, severity, title, fn, pack)
         return fn
 
     return register
@@ -472,7 +484,7 @@ def config_missing(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     return findings
 
 
-# --- LLM provider (upstream) rules ------------------------------------------------------------
+# --- upstream API rules ("upstream" pack) ----------------------------------------------------
 # These read a container's current-run logs. They never look at pod names: a pod gets a finding
 # only from its own log lines (ADR 0004). Only lines about an upstream call count, web-server
 # access-log lines never do, and status codes only match in a status position, so a client port
@@ -557,7 +569,7 @@ def window_text(snapshot: Snapshot) -> str:
     return " / ".join(parts) or "recent logs"
 
 
-def llm_findings(
+def upstream_findings(
     pod: Pod,
     snapshot: Snapshot,
     *,
@@ -622,36 +634,36 @@ def llm_findings(
     return findings
 
 
-@rule("llm-upstream-auth-failed", "critical", "LLM provider rejects the credentials")
-def llm_upstream_auth_failed(pod: Pod, snapshot: Snapshot) -> list[Finding]:
-    return llm_findings(
+@rule("upstream-auth-failed", "critical", "Upstream API rejects the credentials", "upstream")
+def upstream_auth_failed(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    return upstream_findings(
         pod,
         snapshot,
-        rule_id="llm-upstream-auth-failed",
+        rule_id="upstream-auth-failed",
         skip=elevenlabs_line,
         pattern=AUTH,
         severity="critical",
-        title="LLM provider rejects the credentials",
-        what="the model provider rejecting the credentials (401/403)",
+        title="Upstream API rejects the credentials",
+        what="the upstream API rejecting the credentials (401/403)",
         next_steps=[
-            "Check the Secret holding the provider key: right key, right environment, not empty.",
+            "Check the Secret holding the API key: right key, right environment, not empty.",
             "Check whether the key was rotated or revoked on the provider side.",
             "After fixing the Secret, restart the Deployment so pods read the new value.",
         ],
     )
 
 
-@rule("llm-upstream-rate-limited", "warning", "LLM provider is rate-limiting")
-def llm_upstream_rate_limited(pod: Pod, snapshot: Snapshot) -> list[Finding]:
-    return llm_findings(
+@rule("upstream-rate-limited", "warning", "Upstream API is rate-limiting", "upstream")
+def upstream_rate_limited(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    return upstream_findings(
         pod,
         snapshot,
-        rule_id="llm-upstream-rate-limited",
+        rule_id="upstream-rate-limited",
         skip=elevenlabs_line,
         pattern=RATE,
         severity="warning",
-        title="LLM provider is rate-limiting",
-        what="the model provider rate-limiting requests (429)",
+        title="Upstream API is rate-limiting",
+        what="the upstream API rate-limiting requests (429)",
         needs_failure=True,
         next_steps=[
             "Check the provider account's quota and current usage.",
@@ -661,22 +673,22 @@ def llm_upstream_rate_limited(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     )
 
 
-@rule("llm-upstream-timeout", "critical", "LLM provider calls time out")
-def llm_upstream_timeout(pod: Pod, snapshot: Snapshot) -> list[Finding]:
-    return llm_findings(
+@rule("upstream-timeout", "critical", "Upstream API calls time out", "upstream")
+def upstream_timeout(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    return upstream_findings(
         pod,
         snapshot,
-        rule_id="llm-upstream-timeout",
+        rule_id="upstream-timeout",
         skip=elevenlabs_line,
         pattern=TIMEOUT,
         severity="critical",
-        title="LLM provider calls time out",
-        what="calls to the model provider timing out",
+        title="Upstream API calls time out",
+        what="calls to the upstream API timing out",
         needs_failure=True,
         next_steps=[
             "Check egress from the cluster to the provider (DNS, proxy, NetworkPolicy, firewall).",
             "Check the provider's status page for latency or an outage.",
-            "Compare the app's timeout with the provider's typical latency for this model.",
+            "Compare the app's timeout with the provider's typical latency for these calls.",
         ],
     )
 
@@ -689,7 +701,7 @@ def llm_upstream_timeout(pod: Pod, snapshot: Snapshot) -> list[Finding]:
 # Errors come back as {"detail": {"type", "code", "message", "status" (legacy), "request_id"}}
 # (E, H). A code counts only as the value of a code or status field ("code": "x", 'status': 'x',
 # code=x), so a config line like `retry_on=rate_limit_exceeded` or prose naming a code never
-# matches. A line one of these rules matches is left out of the generic LLM rules (ADR 0006).
+# matches. A line one of these rules matches is left out of the generic upstream rules (ADR 0006).
 
 
 def documented_code(*codes: str) -> str:
@@ -741,11 +753,11 @@ def provider_lines(c: ContainerStatus) -> list[LogLine]:
 SUPPORT_STEP = "If it persists, contact the provider's support with the request_id from the error."
 
 
-@rule("elevenlabs-auth-failed", "critical", "ElevenLabs rejects the API key")
+@rule("elevenlabs-auth-failed", "critical", "ElevenLabs rejects the API key", "elevenlabs")
 def elevenlabs_auth_failed(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     """401 invalid_api_key / missing_api_key (E; H). The key goes in the `xi-api-key` header
     (https://elevenlabs.io/docs/api-reference/authentication)."""
-    return llm_findings(
+    return upstream_findings(
         pod,
         snapshot,
         rule_id="elevenlabs-auth-failed",
@@ -755,18 +767,20 @@ def elevenlabs_auth_failed(pod: Pod, snapshot: Snapshot) -> list[Finding]:
         what="the provider rejecting the API key as invalid or missing (401)",
         select=provider_lines,
         next_steps=[
-            "Check the Secret holding the provider key: right key, right environment, not empty.",
+            "Check the Secret holding the API key: right key, right environment, not empty.",
             "Check the app sends it in the `xi-api-key` header, spelled exactly that way.",
             "After fixing the Secret, restart the Deployment so pods read the new value.",
         ],
     )
 
 
-@rule("elevenlabs-quota-exceeded", "critical", "ElevenLabs quota or credits exhausted")
+@rule(
+    "elevenlabs-quota-exceeded", "critical", "ElevenLabs quota or credits exhausted", "elevenlabs"
+)
 def elevenlabs_quota_exceeded(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     """402 insufficient_credits (E), quota_exceeded (H), and the 401 "This request exceeds your
     quota limit" message (C)."""
-    return llm_findings(
+    return upstream_findings(
         pod,
         snapshot,
         rule_id="elevenlabs-quota-exceeded",
@@ -784,10 +798,10 @@ def elevenlabs_quota_exceeded(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     )
 
 
-@rule("elevenlabs-rate-limited", "warning", "ElevenLabs is rate-limiting")
+@rule("elevenlabs-rate-limited", "warning", "ElevenLabs is rate-limiting", "elevenlabs")
 def elevenlabs_rate_limited(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     """429 rate_limit_exceeded, concurrent_limit_exceeded, system_busy (E)."""
-    return llm_findings(
+    return upstream_findings(
         pod,
         snapshot,
         rule_id="elevenlabs-rate-limited",
@@ -806,10 +820,10 @@ def elevenlabs_rate_limited(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     )
 
 
-@rule("elevenlabs-voice-not-found", "critical", "ElevenLabs voice ID not found")
+@rule("elevenlabs-voice-not-found", "critical", "ElevenLabs voice ID not found", "elevenlabs")
 def elevenlabs_voice_not_found(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     """404 voice_not_found, 400 invalid_voice_id (E; H)."""
-    return llm_findings(
+    return upstream_findings(
         pod,
         snapshot,
         rule_id="elevenlabs-voice-not-found",

@@ -36,6 +36,27 @@ def test_registry_rejects_duplicate_rule_ids():
     assert REGISTRY["image-pull-failed"].fn is image_pull_failed
 
 
+def test_every_rule_belongs_to_a_known_pack_and_its_id_matches():
+    from tidewatch.rules import PACKS
+
+    packs = {r.pack for r in REGISTRY.values()}
+    assert packs == set(PACKS) == {"core", "upstream", "elevenlabs"}
+    for rule_id, r in REGISTRY.items():
+        if r.pack == "core":
+            assert not rule_id.startswith(tuple(f"{p}-" for p in PACKS if p != "core")), rule_id
+        else:
+            assert rule_id.startswith(f"{r.pack}-"), rule_id
+    assert REGISTRY["probe-failing"].pack == "core"
+    assert REGISTRY["upstream-auth-failed"].pack == "upstream"
+
+
+def test_rule_decorator_defaults_to_core_and_rejects_unknown_packs():
+    with pytest.raises(ValueError, match="unknown rule pack: extra"):
+        rule("extra-thing", "warning", "x", "extra")
+    assert "extra-thing" not in REGISTRY
+    assert REGISTRY["image-pull-failed"].pack == "core"
+
+
 def test_every_rule_has_id_severity_and_title():
     assert set(REGISTRY) >= {
         "image-pull-failed",
@@ -230,7 +251,7 @@ def test_rules_ignore_a_healthy_running_container():
         assert run(fn, pod, **snap_kwargs) == [], fn.__name__
 
 
-# --- LLM provider rules ----------------------------------------------------------------------
+# --- upstream API rules ----------------------------------------------------------------------
 
 from tidewatch.findings import mask_secrets  # noqa: E402
 from tidewatch.rules import (  # noqa: E402
@@ -238,9 +259,9 @@ from tidewatch.rules import (  # noqa: E402
     elevenlabs_quota_exceeded,
     elevenlabs_rate_limited,
     elevenlabs_voice_not_found,
-    llm_upstream_auth_failed,
-    llm_upstream_rate_limited,
-    llm_upstream_timeout,
+    upstream_auth_failed,
+    upstream_rate_limited,
+    upstream_timeout,
 )
 
 EL_RULES = [
@@ -250,7 +271,7 @@ EL_RULES = [
     elevenlabs_voice_not_found,
 ]
 # Upstream rules: the generic LLM ones plus the provider-specific ones (ADR 0006).
-LLM_RULES = [llm_upstream_auth_failed, llm_upstream_rate_limited, llm_upstream_timeout, *EL_RULES]
+UPSTREAM_RULES = [upstream_auth_failed, upstream_rate_limited, upstream_timeout, *EL_RULES]
 TS = "2026-11-03T02:40:{:02d}.000000000Z"
 
 
@@ -261,7 +282,7 @@ def agent_with(*messages, ready=True, restarts=0):
     return mkpod(containers=[container])
 
 
-def test_llm_auth_rule_matches_common_wordings():
+def test_upstream_auth_rule_matches_common_wordings():
     for message in (
         "ERROR upstream model call failed: 401 Unauthorized (invalid API key)",
         "openai-style API error: Error code: 401 - Incorrect API key provided",
@@ -271,49 +292,47 @@ def test_llm_auth_rule_matches_common_wordings():
         "upstream model call failed: invalid API key",
         "provider rejected the request: Incorrect API key provided",
     ):
-        (f,) = run(llm_upstream_auth_failed, agent_with(message))
-        assert (f.rule_id, f.severity) == ("llm-upstream-auth-failed", "critical"), message
+        (f,) = run(upstream_auth_failed, agent_with(message))
+        assert (f.rule_id, f.severity) == ("upstream-auth-failed", "critical"), message
 
 
-def test_llm_rate_limit_rule_is_warning_and_matches_429():
+def test_upstream_rate_limit_rule_is_warning_and_matches_429():
     for message in (
         "ERROR upstream model call failed: 429 Too Many Requests (retry after 30s)",
         "model API rate limit exceeded, retrying",
     ):
-        (f,) = run(llm_upstream_rate_limited, agent_with(message))
+        (f,) = run(upstream_rate_limited, agent_with(message))
         assert f.severity == "warning", message
-    assert run(llm_upstream_auth_failed, agent_with("upstream model call failed: 429")) == []
+    assert run(upstream_auth_failed, agent_with("upstream model call failed: 429")) == []
 
 
-def test_llm_timeout_rule_needs_an_upstream_word():
-    (f,) = run(
-        llm_upstream_timeout, agent_with("ERROR upstream model call failed: timed out after 5s")
-    )
+def test_upstream_timeout_rule_needs_an_upstream_word():
+    (f,) = run(upstream_timeout, agent_with("ERROR upstream model call failed: timed out after 5s"))
     assert f.severity == "critical"
-    assert run(llm_upstream_timeout, agent_with("db connection timeout after 30s")) == []
+    assert run(upstream_timeout, agent_with("db connection timeout after 30s")) == []
 
 
-def test_llm_rules_ignore_ok_lines_and_empty_logs():
+def test_upstream_rules_ignore_ok_lines_and_empty_logs():
     healthy = agent_with("INFO upstream model ok", "INFO upstream model ok")
     startup = agent_with(
         "ERROR upstream model call failed: connection failed: refused", "INFO upstream model ok"
     )
     empty = mkpod()
-    for fn in LLM_RULES:
+    for fn in UPSTREAM_RULES:
         for pod in (healthy, startup, empty):
             assert run(fn, pod) == [], fn.__name__
 
 
-def test_llm_rule_evidence_says_container_is_running_and_ready():
+def test_upstream_rule_evidence_says_container_is_running_and_ready():
     pod = agent_with(*["ERROR upstream model call failed: 401 Unauthorized"] * 3)
-    (f,) = run(llm_upstream_auth_failed, pod)
+    (f,) = run(upstream_auth_failed, pod)
     assert "container agent: running, ready=true, 0 restarts" in f.evidence
     assert any(e.startswith("3 of 3 recent log lines") for e in f.evidence)
     assert f"first seen {TS.format(0)}, last seen {TS.format(2)}" in f.evidence
     assert "while Kubernetes shows it running and ready" in f.summary
 
 
-def test_llm_rules_ignore_access_log_lines_with_401_or_429_in_ports():
+def test_upstream_rules_ignore_access_log_lines_with_401_or_429_in_ports():
     pod = agent_with(
         'INFO:     10.244.0.1:40123 - "GET /health HTTP/1.1" 200 OK',
         'INFO:     10.244.0.1:54291 - "POST /v1/chat HTTP/1.1" 200 OK',
@@ -321,20 +340,20 @@ def test_llm_rules_ignore_access_log_lines_with_401_or_429_in_ports():
         'INFO:     10.244.0.1:4292 - "GET /api/debug?code=system_busy HTTP/1.1" 200 OK',
         "INFO upstream model ok",
     )
-    for fn in LLM_RULES:
+    for fn in UPSTREAM_RULES:
         assert run(fn, pod) == [], fn.__name__
 
 
-def test_llm_status_codes_in_upstream_ports_are_not_status_codes():
+def test_upstream_status_codes_in_upstream_ports_are_not_status_codes():
     pod = agent_with(
         "ERROR upstream model call failed: connection refused by model.demo.svc:8401",
         "ERROR upstream model call failed: connection refused by 10.96.0.12:9429",
     )
-    assert run(llm_upstream_auth_failed, pod) == []
-    assert run(llm_upstream_rate_limited, pod) == []
+    assert run(upstream_auth_failed, pod) == []
+    assert run(upstream_rate_limited, pod) == []
 
 
-def test_llm_config_lines_with_timeout_or_rate_limit_words_are_not_failures():
+def test_upstream_config_lines_with_timeout_or_rate_limit_words_are_not_failures():
     for config in (
         "INFO model client configured: timeout=30s, rate limit 60/min",
         "INFO model client config: timeout=30s log_level=error",
@@ -342,40 +361,40 @@ def test_llm_config_lines_with_timeout_or_rate_limit_words_are_not_failures():
         "INFO model client retries on timeout and on rate limits",  # words, but no failure
     ):
         pod = agent_with(config, "INFO upstream model ok")
-        for fn in LLM_RULES:
+        for fn in UPSTREAM_RULES:
             assert run(fn, pod) == [], (fn.__name__, config)
 
 
-def test_llm_rate_limit_rule_matches_without_an_extra_failure_word():
+def test_upstream_rate_limit_rule_matches_without_an_extra_failure_word():
     for message in (
         "WARN upstream returned status 429",
         "WARN model provider rate limited, retrying in 2s",
     ):
-        (f,) = run(llm_upstream_rate_limited, agent_with(message))
-        assert f.rule_id == "llm-upstream-rate-limited", message
+        (f,) = run(upstream_rate_limited, agent_with(message))
+        assert f.rule_id == "upstream-rate-limited", message
 
 
-def test_llm_rule_downgrades_when_latest_upstream_line_is_ok():
+def test_upstream_rule_downgrades_when_latest_upstream_line_is_ok():
     pod = agent_with(
         "ERROR upstream model call failed: 401 Unauthorized",
         "ERROR upstream model call failed: 401 Unauthorized",
         "INFO upstream model ok",
     )
-    (f,) = run(llm_upstream_auth_failed, pod)
+    (f,) = run(upstream_auth_failed, pod)
     assert f.severity == "warning"
     assert f"latest upstream call succeeded at {TS.format(2)}" in f.evidence
     assert "healthy" not in (f.summary + f.title).lower()
     rate = agent_with("upstream model call failed: 429 Too Many Requests", "INFO upstream model ok")
-    assert run(llm_upstream_rate_limited, rate)[0].severity == "info"
+    assert run(upstream_rate_limited, rate)[0].severity == "info"
 
 
-def test_llm_auth_excerpt_masks_key_like_tokens():
+def test_upstream_auth_excerpt_masks_key_like_tokens():
     pod = agent_with(
         "ERROR upstream model call failed: 401 Incorrect API key provided: "
         "sk-abc123SECRET99",  # gitleaks:allow (fake test value)
         "ERROR upstream model call failed: 401 Unauthorized Bearer eyJhbGciOi.xyz",
     )
-    (f,) = run(llm_upstream_auth_failed, pod)
+    (f,) = run(upstream_auth_failed, pod)
     joined = " ".join(f.log_excerpt)
     assert "sk-***" in joined and "Bearer ***" in joined
     assert "abc123SECRET99" not in joined and "eyJhbGciOi" not in joined
@@ -390,7 +409,7 @@ def test_excerpts_hold_only_matched_lines():
         "INFO serving",
         "ERROR upstream model call failed: 401 Unauthorized",
     )
-    (f,) = run(llm_upstream_auth_failed, pod)
+    (f,) = run(upstream_auth_failed, pod)
     assert len(f.log_excerpt) == 2
     assert all("401 Unauthorized" in line for line in f.log_excerpt)
     crash = mkpod(
@@ -544,11 +563,11 @@ def test_elevenlabs_rules_ignore_harmless_config_lines():
         "INFO tts client config: error_code=invalid_api_key status_code=200",
     ):
         pod = agent_with(config, "INFO upstream tts ok")
-        for fn in LLM_RULES:
+        for fn in UPSTREAM_RULES:
             assert run(fn, pod) == [], (fn.__name__, config)
 
 
-def test_generic_llm_rules_leave_elevenlabs_lines_to_elevenlabs_rules():
+def test_generic_upstream_rules_leave_elevenlabs_lines_to_elevenlabs_rules():
     claimed = (
         f'ERROR upstream api call failed: 401 {{"detail": {{"code": "invalid_api_key", '
         f'"request_id": "{EL_RID}"}}}}',
@@ -557,12 +576,12 @@ def test_generic_llm_rules_leave_elevenlabs_lines_to_elevenlabs_rules():
     )
     for line in claimed:
         pod = agent_with(line)
-        findings = [f for fn in LLM_RULES for f in run(fn, pod)]
+        findings = [f for fn in UPSTREAM_RULES for f in run(fn, pod)]
         assert len(findings) == 1 and findings[0].rule_id.startswith("elevenlabs-"), line
     # a code outside a code/status field claims nothing: the generic rule still reports it
     pod = agent_with("WARN api call failed: 429 retry_on=rate_limit_exceeded")
-    (f,) = [f for fn in LLM_RULES for f in run(fn, pod)]
-    assert f.rule_id == "llm-upstream-rate-limited"
+    (f,) = [f for fn in UPSTREAM_RULES for f in run(fn, pod)]
+    assert f.rule_id == "upstream-rate-limited"
 
 
 def test_elevenlabs_rule_downgrades_when_latest_call_ok():

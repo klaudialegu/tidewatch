@@ -21,3 +21,6 @@ A report (`schema_version: "1"`) holds the source (context, namespace, snapshot 
 
 ## Amendment (2026-11-02, ADR 0004 slice)
 `log_excerpt` holds **only the lines a rule matched**, never the lines around them (an empty excerpt is fine), and key-like tokens in it (`sk-...`, `Bearer ...`, `api_key=...`, long token strings) are masked to `***`. This narrows the field's content without changing its shape, so the report stays at `schema_version` "1". Provider request IDs (`req_...`, `chatcmpl-...`) stay visible, because provider support asks for them first. Masking is a guard rail, not redaction. Since ADR 0005 the same masking applies to every snapshot log line and message.
+
+## Amendment (2026-12-07, rule packs)
+Each finding gains an optional `pack` field naming the rule pack its rule belongs to: `core` (Kubernetes failures), `upstream` (failed calls to any external API) or a service pack (rules for one service's documented error codes, ADR 0006). Adding an optional field keeps `schema_version` "1". In the same change the upstream rules were renamed from `llm-upstream-*` to `upstream-*`, so a non-core rule's id starts with its pack name; no reader depended on the old ids yet.

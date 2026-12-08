@@ -17,11 +17,14 @@ def diagnose(
     for pod in snapshot.pods:
         for r in active:
             try:
-                findings.extend(r.fn(pod, snapshot))
+                for finding in r.fn(pod, snapshot):
+                    finding.pack = r.pack
+                    findings.append(finding)
             except Exception as exc:  # one bad pod must not hide this rule's other findings
                 findings.append(
                     Finding(
                         rule_id="rule-error",
+                        pack=r.pack,
                         severity="info",
                         title=f"Rule {r.id} failed on this pod",
                         object=f"Pod/{pod.name}",
