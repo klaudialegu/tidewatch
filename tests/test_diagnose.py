@@ -177,6 +177,11 @@ def test_config_missing_fixture_yields_only_config_missing():
     f = only_finding_on_app("config-missing")
     assert (f.rule_id, f.severity) == ("config-missing", "critical")
     assert "Secret agent-secret-missing doesn't exist in namespace demo" in f.summary
+    # The Failed event repeats the state's message, so it isn't listed twice.
+    assert f.evidence == [
+        "container agent is waiting: CreateContainerConfigError",
+        'message: secret "agent-secret-missing" not found',
+    ]
     assert "kubectl get secret agent-secret-missing -n demo" in f.next_steps[0]
 
 
