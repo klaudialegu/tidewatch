@@ -795,3 +795,90 @@ def test_probe_rule_ignores_readiness_on_a_container_that_is_not_running():
     pod = mkpod(containers=[cstatus(ready=False, restarts=4, state=waiting("CrashLoopBackOff"))])
     events = [mkevent("Unhealthy", f"Pod/{pod.name}", READY_FAIL, count=6)]
     assert run(probe_failing, pod, events=events) == []
+
+
+# --- config-missing ----------------------------------------------------------------------------
+
+from tidewatch.rules import config_missing  # noqa: E402
+
+ALL_RULES.append(config_missing)
+CONFIG_ERROR = "CreateContainerConfigError"
+
+
+def config_pod(message):
+    return mkpod(containers=[cstatus(ready=False, state=waiting(CONFIG_ERROR, message))])
+
+
+def test_config_missing_rule_names_the_missing_secret():
+    pod = config_pod('secret "app-keys" not found')
+    (f,) = run(config_missing, pod)
+    assert (f.rule_id, f.severity, f.object, f.container, f.title) == (
+        "config-missing",
+        "critical",
+        f"Pod/{pod.name}",
+        "agent",
+        "Container config references something missing",
+    )
+    assert f"container agent is waiting: {CONFIG_ERROR}" in f.evidence
+    assert 'message: secret "app-keys" not found' in f.evidence
+    assert "Secret app-keys doesn't exist in namespace demo" in f.summary
+    assert f.next_steps[0].startswith(
+        "Check that Secret app-keys exists in namespace demo: kubectl get secret app-keys -n demo"
+    )
+    assert "don't print Secret values" in f.next_steps[0]
+
+
+def test_config_missing_rule_names_the_missing_key():
+    (f,) = run(config_missing, config_pod("couldn't find key API_KEY in Secret demo/app-keys"))
+    assert "Secret app-keys has no key API_KEY" in f.summary
+    assert "kubectl describe secret app-keys -n demo" in f.next_steps[0]
+
+
+@pytest.mark.parametrize(
+    "message, summary, step",
+    [
+        (
+            'configmap "app-config" not found',
+            "ConfigMap app-config doesn't exist in namespace demo",
+            "kubectl get configmap app-config -n demo",
+        ),
+        (
+            "couldn't find key LEVEL in ConfigMap demo/app-config",
+            "ConfigMap app-config has no key LEVEL",
+            "kubectl describe configmap app-config -n demo",
+        ),
+        (
+            "container has runAsNonRoot and image will run as root",
+            "its config is invalid: container has runAsNonRoot and image will run as root",
+            "kubectl describe pod",
+        ),
+    ],
+    ids=["configmap", "configmap-key", "unknown"],
+)
+def test_config_missing_rule_handles_configmap_and_unknown_messages(message, summary, step):
+    (f,) = run(config_missing, config_pod(message))
+    assert summary in f.summary
+    assert step in f.next_steps[0]
+    if "runAsNonRoot" in message:
+        assert f.title == "Container can't be created: its config is invalid"
+        assert "missing" not in f.summary and "Secret" not in f.next_steps[0]
+    else:
+        assert "Secret values" not in f.next_steps[0]  # the warning is for Secrets only
+
+
+def test_config_missing_rule_ignores_other_waiting_reasons():
+    for reason in ("ContainerCreating", "ImagePullBackOff", "CrashLoopBackOff"):
+        pod = mkpod(containers=[cstatus(ready=False, state=waiting(reason, "x not found"))])
+        assert run(config_missing, pod) == [], reason
+
+
+def test_config_missing_rule_adds_failed_event():
+    pod = config_pod(None)  # no message on the state: the event still says what's missing
+    events = [
+        mkevent("Failed", f"Pod/{pod.name}", 'Error: secret "app-keys" not found', count=6),
+        mkevent("Failed", "Pod/other-pod", 'Error: secret "other" not found'),
+    ]
+    (f,) = run(config_missing, pod, events=events)
+    assert 'event Failed (x6): Error: secret "app-keys" not found' in f.evidence
+    assert "Secret app-keys doesn't exist" in f.summary
+    assert not any("other" in e for e in f.evidence)

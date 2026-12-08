@@ -24,6 +24,7 @@ SCENARIO_NAMES = (
     "llm-timeout",
     "pending",
     "probe-fail",
+    "config-missing",
 )
 
 
