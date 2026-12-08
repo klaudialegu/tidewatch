@@ -5,7 +5,7 @@ from snapshots import cstatus, mkpod, mksnapshot, terminated, waiting
 
 from tidewatch.diagnose import diagnose
 from tidewatch.findings import MAX_EVIDENCE, Finding, Report
-from tidewatch.rules import REGISTRY, Rule, llm_upstream_auth_failed
+from tidewatch.rules import REGISTRY, Rule, upstream_auth_failed
 from tidewatch.snapshot import load
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -139,21 +139,21 @@ def only_finding_on_app(name: str, app: str = "agent"):
     return f
 
 
-def test_llm_bad_key_fixture_yields_only_llm_upstream_auth_failed():
+def test_llm_bad_key_fixture_yields_only_upstream_auth_failed():
     f = only_finding_on_app("llm-bad-key")
-    assert (f.rule_id, f.severity) == ("llm-upstream-auth-failed", "critical")
-    assert REGISTRY[f.rule_id].fn is llm_upstream_auth_failed
+    assert (f.rule_id, f.severity) == ("upstream-auth-failed", "critical")
+    assert REGISTRY[f.rule_id].fn is upstream_auth_failed
     assert "running and ready" in f.summary
 
 
-def test_llm_rate_limit_fixture_yields_only_llm_upstream_rate_limited():
+def test_llm_rate_limit_fixture_yields_only_upstream_rate_limited():
     f = only_finding_on_app("llm-rate-limit")
-    assert (f.rule_id, f.severity) == ("llm-upstream-rate-limited", "warning")
+    assert (f.rule_id, f.severity) == ("upstream-rate-limited", "warning")
 
 
-def test_llm_timeout_fixture_yields_only_llm_upstream_timeout():
+def test_llm_timeout_fixture_yields_only_upstream_timeout():
     f = only_finding_on_app("llm-timeout")
-    assert (f.rule_id, f.severity) == ("llm-upstream-timeout", "critical")
+    assert (f.rule_id, f.severity) == ("upstream-timeout", "critical")
 
 
 def test_pending_fixture_yields_only_pod_pending():
@@ -195,6 +195,12 @@ def test_existing_scenario_fixtures_unchanged_findings():
         assert only_finding_on_app(name).rule_id == rule_id, name
 
 
+def test_findings_carry_their_rule_pack():
+    assert [f.pack for f in fixture_report("bad-image").findings] == ["core"]
+    assert [f.pack for f in fixture_report("probe-fail").findings] == ["core"]
+    assert [f.pack for f in fixture_report("llm-bad-key").findings] == ["upstream"]
+
+
 def test_rules_still_match_after_snapshot_masking():
     import json
 
@@ -208,7 +214,7 @@ def test_rules_still_match_after_snapshot_masking():
                 f"{line} key {fake_key}" if "401" in line else line for line in c["recent_logs"]
             ]
     report = diagnose(Snapshot.model_validate(data), now=T0)
-    assert rule_ids(report) == ["llm-upstream-auth-failed"]
+    assert rule_ids(report) == ["upstream-auth-failed"]
     assert fake_key not in report.model_dump_json()
 
 
@@ -230,5 +236,6 @@ def test_elevenlabs_rules_still_match_after_snapshot_masking():
                 c["recent_logs"] = [line]
     report = diagnose(Snapshot.model_validate(data), now=T0)
     assert rule_ids(report) == ["elevenlabs-voice-not-found"]
+    assert report.findings[0].pack == "elevenlabs"
     dumped = report.model_dump_json()
     assert fake_key not in dumped and "sk_***" in dumped and rid in dumped

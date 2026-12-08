@@ -120,6 +120,7 @@ def test_scan_json_output_is_a_valid_report(monkeypatch):
     report = Report.model_validate_json(result.stdout)
     assert report.schema_version == "1"
     assert [f.rule_id for f in report.findings] == ["image-pull-failed"]
+    assert '"pack": "core"' in result.stdout or '"pack":"core"' in result.stdout
     assert "CRITICAL" not in result.stdout  # JSON only, no text report
 
 

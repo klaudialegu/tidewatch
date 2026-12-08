@@ -16,6 +16,7 @@ MAX_LOG_LINES = 3
 
 class Finding(BaseModel):
     rule_id: str
+    pack: str | None = Field(None, description="The rule pack the rule belongs to.")
     severity: Severity
     title: str
     object: str = Field(description='"Kind/name" of the affected object.')
