@@ -1,5 +1,7 @@
 # Tidewatch
 
+[![CI](https://github.com/klaudialegu/tidewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/klaudialegu/tidewatch/actions/workflows/ci.yml)
+
 A read-only command-line tool that diagnoses common Kubernetes failures from a snapshot of one namespace and writes a ticket-ready report: what broke, the evidence, and what to check first.
 
 > **Status:** early (0.1.0), built and tested against a local [kind](https://kind.sigs.k8s.io/) lab cluster, not production. Snapshots and reports mask key-like tokens (minimal redaction), but names, hostnames and image references stay as they are: treat both as internal.
@@ -157,5 +159,7 @@ uv run pytest                                # Tidewatch tests
 (cd lab/agent && uv run pytest)              # the lab app's tests
 uv run ruff check . && uv run ruff format --check .
 ```
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs the tests, the lab app's tests, lint and a gitleaks secrets scan of the full history on every pull request and on main.
 
 Design decisions are recorded as ADRs in [docs/decisions/](docs/decisions/), and the plan is in [docs/PLAN.md](docs/PLAN.md).
