@@ -322,6 +322,81 @@ def pod_pending(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     ]
 
 
+# A readiness failure only counts once it has repeated as often as the default failureThreshold,
+# so a container that is still starting (one "connection refused") doesn't get a finding.
+MIN_READINESS_FAILURES = 3
+PROBE_KILL = re.compile(r"^Container (?P<name>\S+) failed (?P<probe>liveness|startup) probe\b")
+
+
+@rule("probe-failing", "critical", "Container fails its health checks")
+def probe_failing(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    unhealthy = pod_events(pod, snapshot, "Unhealthy")
+    readiness = [e for e in unhealthy if (e.message or "").startswith("Readiness probe failed")]
+    readiness_failures = sum(e.count for e in readiness)
+    deployment = pod_deployment(pod, snapshot)
+    findings = []
+    for c in pod.containers:
+        not_ready = (
+            c.state.state == "running"
+            and not c.ready
+            and readiness_failures >= MIN_READINESS_FAILURES
+        )
+        kills = [
+            (e, m["probe"])
+            for e in pod_events(pod, snapshot, "Killing")
+            if (m := PROBE_KILL.match(e.message or "")) and m["name"] == c.name
+        ]
+        if not (not_ready or kills):
+            continue
+        evidence = [
+            f"container {c.name}: {current_state(c)}, ready={str(c.ready).lower()}, "
+            f"{plural(c.restart_count, 'restart')}"
+        ]
+        parts = []
+        if not_ready:
+            latest = readiness[-1]
+            evidence.append(f"event Unhealthy (x{latest.count}): {latest.message}")
+            parts.append("fails its readiness probe, so its Service sends it no traffic")
+        if kills:
+            kill, probe = kills[-1]
+            failed = [
+                e for e in unhealthy if (e.message or "").startswith(f"{probe.capitalize()} probe")
+            ]
+            if failed:
+                evidence.append(f"event Unhealthy (x{failed[-1].count}): {failed[-1].message}")
+            evidence.append(f"event Killing (x{kill.count}): {kill.message}")
+            parts.append(
+                f"was restarted by Kubernetes after failing its {probe} probe "
+                f"({plural(c.restart_count, 'restart')})"
+            )
+        severity = restart_severity(c)
+        prefix = "is running now; it " if severity == "warning" else ""
+        summary = f"Container {c.name} {prefix}{', and it '.join(parts)}."
+        name = deployment.name if deployment else "<deployment>"
+        findings.append(
+            Finding(
+                rule_id="probe-failing",
+                severity=severity,
+                title="Container fails its health checks",
+                object=f"Pod/{pod.name}",
+                container=c.name,
+                summary=summary,
+                evidence=evidence,
+                next_steps=[
+                    "Compare the probe's path and port with what the app serves: "
+                    f"kubectl get deploy {name} -o yaml (readinessProbe, livenessProbe).",
+                    f"Call the endpoint yourself (kubectl port-forward pod/{pod.name} <port>, "
+                    "then curl the path) and check the status code.",
+                    "If the app is only slow to start, add a startupProbe or raise "
+                    "initialDelaySeconds or failureThreshold.",
+                    "Keep liveness checks shallow (is the process alive?); check dependencies "
+                    "in readiness only.",
+                ],
+            )
+        )
+    return findings
+
+
 # --- LLM provider (upstream) rules ------------------------------------------------------------
 # These read a container's current-run logs. They never look at pod names: a pod gets a finding
 # only from its own log lines (ADR 0004). Only lines about an upstream call count, web-server

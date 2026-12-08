@@ -1,0 +1,375 @@
+{
+  "schema_version": "1",
+  "collected_at": "2026-12-08T02:06:09.347008Z",
+  "context": "kind-tidewatch-lab",
+  "namespace": "demo",
+  "selector": null,
+  "log_lines": 50,
+  "log_since_seconds": 3600,
+  "pods": [
+    {
+      "name": "agent-76f59b958c-vmdth",
+      "phase": "Running",
+      "owner": "ReplicaSet/agent-76f59b958c",
+      "labels": {
+        "app": "agent",
+        "pod-template-hash": "76f59b958c"
+      },
+      "conditions": {
+        "PodReadyToStartContainers": "True",
+        "Initialized": "True",
+        "Ready": "False",
+        "ContainersReady": "False",
+        "PodScheduled": "True"
+      },
+      "containers": [
+        {
+          "name": "agent",
+          "image": "docker.io/library/tidewatch-agent:0.2.0",
+          "ready": false,
+          "restart_count": 1,
+          "state": {
+            "state": "running",
+            "reason": null,
+            "message": null,
+            "exit_code": null
+          },
+          "last_state": {
+            "state": "terminated",
+            "reason": "Completed",
+            "message": null,
+            "exit_code": 0
+          },
+          "previous_logs": [
+            "INFO upstream model ok",
+            "INFO:     Started server process [1]",
+            "INFO:     Waiting for application startup.",
+            "INFO:     Application startup complete.",
+            "INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)",
+            "INFO:     10.244.0.1:35036 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:35048 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:50370 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO upstream model ok",
+            "INFO:     10.244.0.1:50382 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:50386 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:36616 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO upstream model ok",
+            "INFO:     10.244.0.1:36620 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:36626 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     10.244.0.1:38142 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "INFO:     Shutting down",
+            "INFO:     Waiting for application shutdown.",
+            "INFO:     Application shutdown complete.",
+            "INFO:     Finished server process [1]"
+          ],
+          "recent_logs": [
+            "2026-12-08T02:05:42.559114336Z INFO upstream model ok",
+            "2026-12-08T02:05:42.710753336Z INFO:     Started server process [1]",
+            "2026-12-08T02:05:42.710778045Z INFO:     Waiting for application startup.",
+            "2026-12-08T02:05:42.711175378Z INFO:     Application startup complete.",
+            "2026-12-08T02:05:42.711344045Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)",
+            "2026-12-08T02:05:45.228191421Z INFO:     10.244.0.1:38150 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:05:49.735061756Z INFO:     10.244.0.1:38166 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:05:50.227208673Z INFO:     10.244.0.1:37144 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:05:52.564791508Z INFO upstream model ok",
+            "2026-12-08T02:05:55.227578634Z INFO:     10.244.0.1:37146 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:05:59.735269469Z INFO:     10.244.0.1:37160 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:06:00.226804220Z INFO:     10.244.0.1:46856 - \"GET /healthz HTTP/1.1\" 404 Not Found",
+            "2026-12-08T02:06:02.571308346Z INFO upstream model ok",
+            "2026-12-08T02:06:05.227851139Z INFO:     10.244.0.1:46860 - \"GET /healthz HTTP/1.1\" 404 Not Found"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "model-7c868dfc49-vjvt5",
+      "phase": "Running",
+      "owner": "ReplicaSet/model-7c868dfc49",
+      "labels": {
+        "app": "model",
+        "pod-template-hash": "7c868dfc49"
+      },
+      "conditions": {
+        "PodReadyToStartContainers": "True",
+        "Initialized": "True",
+        "Ready": "True",
+        "ContainersReady": "True",
+        "PodScheduled": "True"
+      },
+      "containers": [
+        {
+          "name": "model",
+          "image": "docker.io/library/tidewatch-agent:0.2.0",
+          "ready": true,
+          "restart_count": 0,
+          "state": {
+            "state": "running",
+            "reason": null,
+            "message": null,
+            "exit_code": null
+          },
+          "last_state": null,
+          "previous_logs": [],
+          "recent_logs": [
+            "2026-12-08T02:05:04.112486138Z INFO:     Started server process [1]",
+            "2026-12-08T02:05:04.112513472Z INFO:     Waiting for application startup.",
+            "2026-12-08T02:05:04.112839805Z INFO:     Application startup complete.",
+            "2026-12-08T02:05:04.113005763Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)"
+          ]
+        }
+      ]
+    }
+  ],
+  "deployments": [
+    {
+      "name": "agent",
+      "replicas": 1,
+      "ready_replicas": 0,
+      "available_replicas": 0,
+      "containers": [
+        {
+          "name": "agent",
+          "image": "tidewatch-agent:0.2.0",
+          "memory_request": "64Mi",
+          "memory_limit": "128Mi",
+          "cpu_request": "50m",
+          "cpu_limit": "250m"
+        }
+      ]
+    },
+    {
+      "name": "model",
+      "replicas": 1,
+      "ready_replicas": 1,
+      "available_replicas": 1,
+      "containers": [
+        {
+          "name": "model",
+          "image": "tidewatch-agent:0.2.0",
+          "memory_request": "64Mi",
+          "memory_limit": "128Mi",
+          "cpu_request": "50m",
+          "cpu_limit": "250m"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled up replica set agent-fbdb89b9f from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/model",
+      "message": "Scaled up replica set model-7c868dfc49 from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Pulled",
+      "object": "Pod/agent-fbdb89b9f-ttdzj",
+      "message": "Container image \"tidewatch-agent:0.2.0\" already present on machine and can be accessed by the pod",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Created",
+      "object": "Pod/agent-fbdb89b9f-ttdzj",
+      "message": "Container created",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Started",
+      "object": "Pod/agent-fbdb89b9f-ttdzj",
+      "message": "Container started",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Pulled",
+      "object": "Pod/model-7c868dfc49-vjvt5",
+      "message": "Container image \"tidewatch-agent:0.2.0\" already present on machine and can be accessed by the pod",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Created",
+      "object": "Pod/model-7c868dfc49-vjvt5",
+      "message": "Container created",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Started",
+      "object": "Pod/model-7c868dfc49-vjvt5",
+      "message": "Container started",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/agent-fbdb89b9f",
+      "message": "Created pod: agent-fbdb89b9f-ttdzj",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/model-7c868dfc49",
+      "message": "Created pod: model-7c868dfc49-vjvt5",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02Z",
+      "last_seen": "2026-12-08T02:05:02Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Scheduled",
+      "object": "Pod/agent-fbdb89b9f-ttdzj",
+      "message": "Successfully assigned demo/agent-fbdb89b9f-ttdzj to tidewatch-lab-control-plane",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02.049466Z",
+      "last_seen": "2026-12-08T02:05:02.049466Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Scheduled",
+      "object": "Pod/model-7c868dfc49-vjvt5",
+      "message": "Successfully assigned demo/model-7c868dfc49-vjvt5 to tidewatch-lab-control-plane",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:02.058851Z",
+      "last_seen": "2026-12-08T02:05:02.058851Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled down replica set agent-fbdb89b9f from 1 to 0",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:08Z",
+      "last_seen": "2026-12-08T02:05:08Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulDelete",
+      "object": "ReplicaSet/agent-fbdb89b9f",
+      "message": "Deleted pod: agent-fbdb89b9f-ttdzj",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:08Z",
+      "last_seen": "2026-12-08T02:05:08Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled up replica set agent-76f59b958c from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:09Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Killing",
+      "object": "Pod/agent-fbdb89b9f-ttdzj",
+      "message": "Stopping container agent",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:09Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/agent-76f59b958c",
+      "message": "Created pod: agent-76f59b958c-vmdth",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:09Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Scheduled",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Successfully assigned demo/agent-76f59b958c-vmdth to tidewatch-lab-control-plane",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:09.420099Z",
+      "last_seen": "2026-12-08T02:05:09.420099Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Killing",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Container agent failed liveness probe, will be restarted",
+      "count": 1,
+      "first_seen": "2026-12-08T02:05:39Z",
+      "last_seen": "2026-12-08T02:05:39Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Pulled",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Container image \"tidewatch-agent:0.2.0\" already present on machine and can be accessed by the pod",
+      "count": 2,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:40Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Created",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Container created",
+      "count": 2,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:40Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Started",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Container started",
+      "count": 2,
+      "first_seen": "2026-12-08T02:05:09Z",
+      "last_seen": "2026-12-08T02:05:40Z"
+    },
+    {
+      "type": "Warning",
+      "reason": "Unhealthy",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Liveness probe failed: HTTP probe failed with statuscode: 404",
+      "count": 5,
+      "first_seen": "2026-12-08T02:05:19Z",
+      "last_seen": "2026-12-08T02:05:59Z"
+    },
+    {
+      "type": "Warning",
+      "reason": "Unhealthy",
+      "object": "Pod/agent-76f59b958c-vmdth",
+      "message": "Readiness probe failed: HTTP probe failed with statuscode: 404",
+      "count": 11,
+      "first_seen": "2026-12-08T02:05:15Z",
+      "last_seen": "2026-12-08T02:06:05Z"
+    }
+  ]
+}

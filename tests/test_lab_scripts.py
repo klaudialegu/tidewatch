@@ -23,6 +23,7 @@ SCENARIO_NAMES = (
     "llm-rate-limit",
     "llm-timeout",
     "pending",
+    "probe-fail",
 )
 
 

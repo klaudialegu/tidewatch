@@ -165,6 +165,14 @@ def test_pending_fixture_yields_only_pod_pending():
     assert "requests" in f.next_steps[0]
 
 
+def test_probe_fail_fixture_yields_only_probe_failing():
+    f = only_finding_on_app("probe-fail")
+    assert (f.rule_id, f.severity) == ("probe-failing", "critical")
+    assert any("Readiness probe failed" in e and "statuscode: 404" in e for e in f.evidence)
+    assert any("failed liveness probe" in e for e in f.evidence)
+    assert "readiness" in f.summary and "liveness" in f.summary
+
+
 def test_existing_scenario_fixtures_unchanged_findings():
     expected = {
         "bad-image": "image-pull-failed",

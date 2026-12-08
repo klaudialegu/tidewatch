@@ -691,3 +691,107 @@ def test_pending_rule_shows_requests_from_the_deployment():
     )
     (f,) = run(pod_pending, pod, deployments=[deployment])
     assert "requests: agent memory 64Gi, cpu 50m; sidecar memory 16Mi" in f.evidence
+
+
+# --- probe-failing -----------------------------------------------------------------------------
+
+from tidewatch.rules import probe_failing  # noqa: E402
+
+ALL_RULES.append(probe_failing)
+READY_FAIL = "Readiness probe failed: HTTP probe failed with statuscode: 404"
+LIVE_FAIL = "Liveness probe failed: HTTP probe failed with statuscode: 404"
+
+
+def test_probe_rule_reports_readiness_failure_on_running_unready_container():
+    pod = mkpod(containers=[cstatus(ready=False)])
+    events = [mkevent("Unhealthy", f"Pod/{pod.name}", READY_FAIL, count=3)]
+    (f,) = run(probe_failing, pod, events=events)
+    assert (f.rule_id, f.severity, f.object, f.container) == (
+        "probe-failing",
+        "critical",
+        f"Pod/{pod.name}",
+        "agent",
+    )
+    assert f"event Unhealthy (x3): {READY_FAIL}" in f.evidence
+    assert "container agent: running, ready=false, 0 restarts" in f.evidence
+    assert "readiness probe" in f.summary and "no traffic" in f.summary
+    assert "liveness" not in f.summary
+    assert f.next_steps
+
+
+def test_probe_rule_reports_liveness_restarts_from_killing_event():
+    agent = cstatus(ready=False, restarts=3, state=waiting("CrashLoopBackOff"))
+    sidecar = cstatus(name="sidecar", ready=True)
+    pod = mkpod(containers=[agent, sidecar])
+    events = [
+        mkevent("Unhealthy", f"Pod/{pod.name}", LIVE_FAIL, count=9),
+        mkevent(
+            "Killing", f"Pod/{pod.name}", "Container agent failed liveness probe, will be restarted"
+        ),
+    ]
+    (f,) = run(probe_failing, pod, events=events)  # the sidecar wasn't killed: no finding
+    assert (f.container, f.severity) == ("agent", "critical")
+    assert f"event Unhealthy (x9): {LIVE_FAIL}" in f.evidence
+    assert "event Killing (x1): Container agent failed liveness probe, will be restarted" in (
+        f.evidence
+    )
+    assert "liveness probe" in f.summary and "3 restarts" in f.summary
+
+
+def test_probe_rule_liveness_only_and_ready_now_is_warning():
+    pod = mkpod(containers=[cstatus(ready=True, restarts=1)])
+    events = [
+        mkevent(
+            "Killing", f"Pod/{pod.name}", "Container agent failed liveness probe, will be restarted"
+        )
+    ]
+    (f,) = run(probe_failing, pod, events=events)
+    assert f.severity == "warning"
+    assert "running now" in f.summary
+
+
+def test_probe_rule_reports_startup_probe_kill():
+    pod = mkpod(containers=[cstatus(ready=False, restarts=2, state=waiting("CrashLoopBackOff"))])
+    events = [
+        mkevent(
+            "Unhealthy", f"Pod/{pod.name}", "Startup probe failed: connection refused", count=4
+        ),
+        mkevent(
+            "Killing", f"Pod/{pod.name}", "Container agent failed startup probe, will be restarted"
+        ),
+    ]
+    (f,) = run(probe_failing, pod, events=events)
+    assert "startup probe" in f.summary
+    assert "event Unhealthy (x4): Startup probe failed: connection refused" in f.evidence
+
+
+def test_probe_rule_ignores_ready_container_with_old_readiness_event():
+    pod = mkpod(containers=[cstatus(ready=True)])
+    events = [mkevent("Unhealthy", f"Pod/{pod.name}", READY_FAIL, count=5)]
+    assert run(probe_failing, pod, events=events) == []
+
+
+def test_probe_rule_ignores_starting_container_with_one_readiness_failure():
+    pod = mkpod(containers=[cstatus(ready=False)])
+    events = [
+        mkevent("Unhealthy", f"Pod/{pod.name}", "Readiness probe failed: connection refused"),
+    ]
+    assert run(probe_failing, pod, events=events) == []
+
+
+def test_probe_rule_ignores_events_of_other_pods():
+    pod = mkpod(containers=[cstatus(ready=False)])
+    events = [
+        mkevent("Unhealthy", "Pod/other-pod", READY_FAIL, count=7),
+        mkevent(
+            "Killing", "Pod/other-pod", "Container agent failed liveness probe, will be restarted"
+        ),
+    ]
+    assert run(probe_failing, pod, events=events) == []
+
+
+def test_probe_rule_ignores_readiness_on_a_container_that_is_not_running():
+    # A crash-looping container also fails readiness; the exit rules explain that, not this one.
+    pod = mkpod(containers=[cstatus(ready=False, restarts=4, state=waiting("CrashLoopBackOff"))])
+    events = [mkevent("Unhealthy", f"Pod/{pod.name}", READY_FAIL, count=6)]
+    assert run(probe_failing, pod, events=events) == []
