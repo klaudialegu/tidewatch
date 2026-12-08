@@ -43,8 +43,20 @@ def terminated(reason, code):
     return ContainerState(state="terminated", reason=reason, exit_code=code)
 
 
-def mkpod(name="agent-7c8b696666-abcde", containers=None, owner="ReplicaSet/agent-7c8b696666"):
-    return Pod(name=name, phase="Running", owner=owner, containers=containers or [cstatus()])
+def mkpod(
+    name="agent-7c8b696666-abcde",
+    containers=None,
+    owner="ReplicaSet/agent-7c8b696666",
+    phase="Running",
+    conditions=None,
+):
+    return Pod(
+        name=name,
+        phase=phase,
+        owner=owner,
+        conditions=conditions or {},
+        containers=containers if containers is not None else [cstatus()],
+    )
 
 
 def mkdeployment(name="agent", memory_limit="64Mi"):

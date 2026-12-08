@@ -40,6 +40,11 @@ def expect_memory(base: dict) -> None:
     container(base)["resources"]["limits"]["memory"] = "64Mi"
 
 
+def expect_pending(base: dict) -> None:
+    container(base)["resources"]["requests"]["memory"] = "64Gi"
+    container(base)["resources"]["limits"]["memory"] = "64Gi"
+
+
 def model_env(base: dict) -> list:
     return base[("Deployment", "model")]["spec"]["template"]["spec"]["containers"][0]["env"]
 
@@ -60,6 +65,7 @@ EXPECTED = {
     "llm-bad-key": expect_model_mode("reject-key"),
     "llm-rate-limit": expect_model_mode("rate-limit"),
     "llm-timeout": expect_model_mode("slow"),
+    "pending": expect_pending,
 }
 
 

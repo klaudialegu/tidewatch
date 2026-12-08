@@ -156,6 +156,15 @@ def test_llm_timeout_fixture_yields_only_llm_upstream_timeout():
     assert (f.rule_id, f.severity) == ("llm-upstream-timeout", "critical")
 
 
+def test_pending_fixture_yields_only_pod_pending():
+    f = only_finding_on_app("pending")
+    assert (f.rule_id, f.severity) == ("pod-pending", "critical")
+    assert any("Insufficient memory" in e for e in f.evidence)
+    assert "Insufficient memory" in f.summary
+    assert any("memory 64Gi" in e for e in f.evidence)
+    assert "requests" in f.next_steps[0]
+
+
 def test_existing_scenario_fixtures_unchanged_findings():
     expected = {
         "bad-image": "image-pull-failed",

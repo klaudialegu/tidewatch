@@ -16,7 +16,7 @@ CLUSTER="tidewatch-lab"
 CONTEXT="kind-${CLUSTER}"
 NS="demo"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCENARIOS=(bad-image no-key memory llm-bad-key llm-rate-limit llm-timeout)
+SCENARIOS=(bad-image no-key memory llm-bad-key llm-rate-limit llm-timeout pending)
 # Blind-mode memory: one used scenario per line, the last line is the current one (gitignored).
 STATE="${SCENARIO_STATE:-${HERE}/.scenario-state}"
 

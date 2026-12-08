@@ -22,6 +22,7 @@ SCENARIO_NAMES = (
     "llm-bad-key",
     "llm-rate-limit",
     "llm-timeout",
+    "pending",
 )
 
 

@@ -601,3 +601,93 @@ def test_mask_keeps_request_id_values_visible():
         ("request_id=Zz3c807fc4c3a1705f9638ecc764a91c01", "***"),  # not 32 hex
     ):
         assert mask_secrets(line) == masked
+
+
+# --- pod-pending -------------------------------------------------------------------------------
+
+from tidewatch.rules import pod_pending  # noqa: E402
+from tidewatch.snapshot import ContainerSpec, Deployment  # noqa: E402
+
+ALL_RULES.append(pod_pending)
+UNSCHEDULED = {"PodScheduled": "False"}
+INSUFFICIENT = (
+    "0/1 nodes are available: 1 Insufficient memory. preemption: 0/1 nodes are available: "
+    "1 Preemption is not helpful for scheduling."
+)
+
+
+def pending_pod(**kw):
+    return mkpod(phase="Pending", conditions=UNSCHEDULED, containers=[], **kw)
+
+
+def test_pending_rule_quotes_the_scheduler_message():
+    pod = pending_pod()
+    events = [mkevent("FailedScheduling", f"Pod/{pod.name}", INSUFFICIENT, count=4)]
+    (f,) = run(pod_pending, pod, events=events)
+    assert (f.rule_id, f.severity, f.object, f.container) == (
+        "pod-pending",
+        "critical",
+        f"Pod/{pod.name}",
+        None,
+    )
+    assert f"event FailedScheduling (x4): {INSUFFICIENT}" in f.evidence
+    assert "0/1 nodes are available: 1 Insufficient memory." in f.summary
+    assert "preemption" not in f.summary
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("0/3 nodes are available: 3 Insufficient cpu.", "requests"),
+        ("0/3 nodes are available: 3 node(s) had untolerated taint {gpu: true}.", "toleration"),
+        ("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector.", "labels"),
+        ("0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims.", "pvc"),
+        ("0/3 nodes are available: something new.", None),
+    ],
+    ids=["insufficient", "taint", "affinity", "pvc", "unknown"],
+)
+def test_pending_rule_next_steps_follow_the_scheduler_reason(message, expected):
+    pod = pending_pod()
+    (f,) = run(pod_pending, pod, events=[mkevent("FailedScheduling", f"Pod/{pod.name}", message)])
+    if expected is None:
+        assert len(f.next_steps) == 1
+    else:
+        assert len(f.next_steps) == 2 and expected in f.next_steps[0]
+    last = f"Read the scheduler's full message: kubectl describe pod {pod.name}."
+    assert f.next_steps[-1] == last
+
+
+def test_pending_rule_without_event_still_reports():
+    (f,) = run(pod_pending, pending_pod())
+    assert "no FailedScheduling event in the snapshot" in " ".join(f.evidence)
+    assert "no scheduler message" in f.summary
+
+
+def test_pending_rule_ignores_scheduled_pods():
+    pulling = mkpod(phase="Pending", conditions={"PodScheduled": "True"})
+    assert run(pod_pending, pulling) == []
+    assert run(pod_pending, mkpod(conditions=UNSCHEDULED)) == []  # phase Running
+
+
+def test_pending_rule_ignores_events_of_other_pods():
+    pod = pending_pod()
+    events = [mkevent("FailedScheduling", "Pod/other-pod", INSUFFICIENT)]
+    (f,) = run(pod_pending, pod, events=events)
+    assert not any("Insufficient" in e for e in f.evidence)
+    assert "Insufficient" not in f.summary
+
+
+def test_pending_rule_shows_requests_from_the_deployment():
+    pod = pending_pod()  # 0 container statuses: requests come from the Deployment's spec
+    deployment = Deployment(
+        name="agent",
+        replicas=1,
+        ready_replicas=0,
+        available_replicas=0,
+        containers=[
+            ContainerSpec(name="agent", image="a:1", memory_request="64Gi", cpu_request="50m"),
+            ContainerSpec(name="sidecar", image="s:1", memory_request="16Mi"),
+        ],
+    )
+    (f,) = run(pod_pending, pod, deployments=[deployment])
+    assert "requests: agent memory 64Gi, cpu 50m; sidecar memory 16Mi" in f.evidence
