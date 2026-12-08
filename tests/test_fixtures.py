@@ -18,6 +18,7 @@ NAMES = [
     "llm-rate-limit",
     "llm-timeout",
     "pending",
+    "probe-fail",
 ]
 # The lab's fake API key is `openssl rand -hex 16`: 32 hex characters in a row.
 KEY_LIKE = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
@@ -126,3 +127,20 @@ def test_pending_fixture_captures_the_scheduling_failure():
         for e in snap.events
     )
     assert snap.deployments[0].containers[0].memory_request == "64Gi"
+
+
+def test_probe_fail_fixture_captures_unready_container_and_probe_events():
+    snap = load("probe-fail")
+    (pod,) = pods_with(snap, "agent")
+    (c,) = pod.containers
+    assert c.state.state == "running" and not c.ready
+    events = [e for e in snap.events if e.object == f"Pod/{pod.name}"]
+    assert any(
+        e.reason == "Unhealthy"
+        and (e.message or "").startswith("Readiness probe failed")
+        and e.count >= 3
+        for e in events
+    )
+    assert any(
+        e.reason == "Killing" and "failed liveness probe" in (e.message or "") for e in events
+    )
