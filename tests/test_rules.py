@@ -788,3 +788,10 @@ def test_probe_rule_ignores_events_of_other_pods():
         ),
     ]
     assert run(probe_failing, pod, events=events) == []
+
+
+def test_probe_rule_ignores_readiness_on_a_container_that_is_not_running():
+    # A crash-looping container also fails readiness; the exit rules explain that, not this one.
+    pod = mkpod(containers=[cstatus(ready=False, restarts=4, state=waiting("CrashLoopBackOff"))])
+    events = [mkevent("Unhealthy", f"Pod/{pod.name}", READY_FAIL, count=6)]
+    assert run(probe_failing, pod, events=events) == []
