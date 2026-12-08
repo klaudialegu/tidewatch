@@ -173,6 +173,18 @@ def test_probe_fail_fixture_yields_only_probe_failing():
     assert "readiness" in f.summary and "liveness" in f.summary
 
 
+def test_config_missing_fixture_yields_only_config_missing():
+    f = only_finding_on_app("config-missing")
+    assert (f.rule_id, f.severity) == ("config-missing", "critical")
+    assert "Secret agent-secret-missing doesn't exist in namespace demo" in f.summary
+    # The Failed event repeats the state's message, so it isn't listed twice.
+    assert f.evidence == [
+        "container agent is waiting: CreateContainerConfigError",
+        'message: secret "agent-secret-missing" not found',
+    ]
+    assert "kubectl get secret agent-secret-missing -n demo" in f.next_steps[0]
+
+
 def test_existing_scenario_fixtures_unchanged_findings():
     expected = {
         "bad-image": "image-pull-failed",

@@ -397,6 +397,81 @@ def probe_failing(pod: Pod, snapshot: Snapshot) -> list[Finding]:
     return findings
 
 
+# Kubelet messages for a missing Secret/ConfigMap or key. They hold names only, never values.
+MISSING_OBJECT = re.compile(r'^(?P<kind>secret|configmap) "(?P<name>[^"]+)" not found', re.I)
+MISSING_KEY = re.compile(
+    r"couldn't find key (?P<key>\S+) in (?P<kind>Secret|ConfigMap) [^/\s]+/(?P<name>\S+)", re.I
+)
+KIND = {"secret": "Secret", "configmap": "ConfigMap"}
+
+
+@rule("config-missing", "critical", "Container config references something missing")
+def config_missing(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    findings = []
+    ns = snapshot.namespace
+    for c in pod.containers:
+        if c.state.state != "waiting" or c.state.reason != "CreateContainerConfigError":
+            continue
+        evidence = [f"container {c.name} is waiting: CreateContainerConfigError"]
+        message = c.state.message
+        if message:
+            evidence.append(f"message: {message}")
+        failed = pod_events(pod, snapshot, "Failed")
+        if failed and (failed[-1].message or "").removeprefix("Error: ") != message:
+            evidence.append(f"event Failed (x{failed[-1].count}): {failed[-1].message}")
+            message = message or (failed[-1].message or "").removeprefix("Error: ") or None
+        title = "Container config references something missing"
+        fix = (
+            "Fix the name or key in the Deployment (env, envFrom or volumes), or create the "
+            "missing object; the pod starts by itself once it exists."
+        )
+        if m := MISSING_OBJECT.search(message or ""):
+            kind, name = KIND[m["kind"].lower()], m["name"]
+            summary = (
+                f"Container {c.name} can't be created: {kind} {name} doesn't exist in "
+                f"namespace {ns}."
+            )
+            check = (
+                f"Check that {kind} {name} exists in namespace {ns}: "
+                f"kubectl get {kind.lower()} {name} -n {ns}"
+            )
+            steps = [
+                check + (" (names only; don't print Secret values)." if kind == "Secret" else "."),
+                fix,
+            ]
+        elif m := MISSING_KEY.search(message or ""):
+            kind, name, key = KIND[m["kind"].lower()], m["name"], m["key"]
+            summary = f"Container {c.name} can't be created: {kind} {name} has no key {key}."
+            listing = "key names and sizes, not values" if kind == "Secret" else "its keys"
+            steps = [
+                f"List the keys of {kind} {name}: kubectl describe {kind.lower()} {name} -n {ns} "
+                f"(shows {listing}).",
+                fix,
+            ]
+        else:
+            title = "Container can't be created: its config is invalid"
+            detail = f": {message}" if message else ""
+            summary = f"Container {c.name} can't be created: its config is invalid{detail}."
+            steps = [
+                f"Read the full error: kubectl describe pod {pod.name} (Events).",
+                "Check the container's env, volume and securityContext settings against what "
+                "the namespace and the image provide.",
+            ]
+        findings.append(
+            Finding(
+                rule_id="config-missing",
+                severity="critical",
+                title=title,
+                object=f"Pod/{pod.name}",
+                container=c.name,
+                summary=summary,
+                evidence=evidence,
+                next_steps=steps,
+            )
+        )
+    return findings
+
+
 # --- LLM provider (upstream) rules ------------------------------------------------------------
 # These read a container's current-run logs. They never look at pod names: a pod gets a finding
 # only from its own log lines (ADR 0004). Only lines about an upstream call count, web-server

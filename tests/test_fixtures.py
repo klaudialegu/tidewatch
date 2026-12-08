@@ -19,6 +19,7 @@ NAMES = [
     "llm-timeout",
     "pending",
     "probe-fail",
+    "config-missing",
 ]
 # The lab's fake API key is `openssl rand -hex 16`: 32 hex characters in a row.
 KEY_LIKE = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
@@ -144,3 +145,11 @@ def test_probe_fail_fixture_captures_unready_container_and_probe_events():
     assert any(
         e.reason == "Killing" and "failed liveness probe" in (e.message or "") for e in events
     )
+
+
+def test_config_missing_fixture_captures_the_config_error():
+    snap = load("config-missing")
+    (c,) = agent_containers(snap)
+    assert c.state.state == "waiting" and c.state.reason == "CreateContainerConfigError"
+    assert c.state.message == 'secret "agent-secret-missing" not found'
+    assert c.restart_count == 0 and c.previous_logs == [] and c.recent_logs == []

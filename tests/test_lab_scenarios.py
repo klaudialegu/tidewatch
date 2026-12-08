@@ -50,6 +50,12 @@ def expect_probe_fail(base: dict) -> None:
     container(base)["livenessProbe"]["httpGet"]["path"] = "/healthz"
 
 
+def expect_config_missing(base: dict) -> None:
+    env = container(base)["env"]
+    assert env[0]["name"] == "API_KEY"
+    env[0]["valueFrom"]["secretKeyRef"]["name"] = "agent-secret-missing"
+
+
 def model_env(base: dict) -> list:
     return base[("Deployment", "model")]["spec"]["template"]["spec"]["containers"][0]["env"]
 
@@ -72,6 +78,7 @@ EXPECTED = {
     "llm-timeout": expect_model_mode("slow"),
     "pending": expect_pending,
     "probe-fail": expect_probe_fail,
+    "config-missing": expect_config_missing,
 }
 
 
