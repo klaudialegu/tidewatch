@@ -107,24 +107,31 @@ def test_memory_hog_off_unless_exactly_one(monkeypatch, no_server, no_threads):
 
 
 def test_memory_hog_raises_resident_memory():
-    # A fresh process, so the peak RSS (ru_maxrss) starts low and only this allocation counts.
+    # Current resident memory (ps rss, KiB on macOS and Linux) right before and after the
+    # allocation. Peak RSS (ru_maxrss) isn't used: the import can peak higher than where it
+    # settles, so part of the allocation would fit under the old peak and go unseen.
     script = textwrap.dedent(
         """
-        import resource, sys
+        import os, subprocess
         from tidewatch_agent import hog_memory
-        unit = 1 if sys.platform == "darwin" else 1024  # bytes on macOS, KiB on Linux
-        before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit
+
+        def rss_kib():
+            out = subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())],
+                                 capture_output=True, text=True, check=True).stdout
+            return int(out.strip())
+
+        before = rss_kib()
         held = []
         hog_memory(held, step_mib=10, cap_mib=50, interval_s=0)
-        after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit
-        print((after - before) // (1024 * 1024))
+        after = rss_kib()
+        print((after - before) // 1024)
         """
     )
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, check=True
     )
     grew_mib = int(result.stdout.strip())
-    assert grew_mib >= 40, f"peak RSS grew only {grew_mib} MiB"
+    assert grew_mib >= 40, f"resident memory grew only {grew_mib} MiB"
 
 
 # --- upstream model calls --------------------------------------------------------------------
