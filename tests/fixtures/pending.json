@@ -1,0 +1,260 @@
+{
+  "schema_version": "1",
+  "collected_at": "2026-12-08T01:57:14.065434Z",
+  "context": "kind-tidewatch-lab",
+  "namespace": "demo",
+  "selector": null,
+  "log_lines": 50,
+  "log_since_seconds": 3600,
+  "pods": [
+    {
+      "name": "agent-7ccff9c588-ltl6h",
+      "phase": "Pending",
+      "owner": "ReplicaSet/agent-7ccff9c588",
+      "labels": {
+        "app": "agent",
+        "pod-template-hash": "7ccff9c588"
+      },
+      "conditions": {
+        "PodScheduled": "False"
+      },
+      "containers": []
+    },
+    {
+      "name": "model-7c868dfc49-kpsb9",
+      "phase": "Running",
+      "owner": "ReplicaSet/model-7c868dfc49",
+      "labels": {
+        "app": "model",
+        "pod-template-hash": "7c868dfc49"
+      },
+      "conditions": {
+        "PodReadyToStartContainers": "True",
+        "Initialized": "True",
+        "Ready": "True",
+        "ContainersReady": "True",
+        "PodScheduled": "True"
+      },
+      "containers": [
+        {
+          "name": "model",
+          "image": "docker.io/library/tidewatch-agent:0.2.0",
+          "ready": true,
+          "restart_count": 0,
+          "state": {
+            "state": "running",
+            "reason": null,
+            "message": null,
+            "exit_code": null
+          },
+          "last_state": null,
+          "previous_logs": [],
+          "recent_logs": [
+            "2026-12-08T01:56:08.626657959Z INFO:     Started server process [1]",
+            "2026-12-08T01:56:08.626678209Z INFO:     Waiting for application startup.",
+            "2026-12-08T01:56:08.626918418Z INFO:     Application startup complete.",
+            "2026-12-08T01:56:08.627045001Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)"
+          ]
+        }
+      ]
+    }
+  ],
+  "deployments": [
+    {
+      "name": "agent",
+      "replicas": 1,
+      "ready_replicas": 0,
+      "available_replicas": 0,
+      "containers": [
+        {
+          "name": "agent",
+          "image": "tidewatch-agent:0.2.0",
+          "memory_request": "64Gi",
+          "memory_limit": "64Gi",
+          "cpu_request": "50m",
+          "cpu_limit": "250m"
+        }
+      ]
+    },
+    {
+      "name": "model",
+      "replicas": 1,
+      "ready_replicas": 1,
+      "available_replicas": 1,
+      "containers": [
+        {
+          "name": "model",
+          "image": "tidewatch-agent:0.2.0",
+          "memory_request": "64Mi",
+          "memory_limit": "128Mi",
+          "cpu_request": "50m",
+          "cpu_limit": "250m"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled up replica set agent-fbdb89b9f from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06Z",
+      "last_seen": "2026-12-08T01:56:06Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/model",
+      "message": "Scaled up replica set model-7c868dfc49 from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06Z",
+      "last_seen": "2026-12-08T01:56:06Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/agent-fbdb89b9f",
+      "message": "Created pod: agent-fbdb89b9f-mjsd5",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06Z",
+      "last_seen": "2026-12-08T01:56:06Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/model-7c868dfc49",
+      "message": "Created pod: model-7c868dfc49-kpsb9",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06Z",
+      "last_seen": "2026-12-08T01:56:06Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Scheduled",
+      "object": "Pod/agent-fbdb89b9f-mjsd5",
+      "message": "Successfully assigned demo/agent-fbdb89b9f-mjsd5 to tidewatch-lab-control-plane",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06.726462Z",
+      "last_seen": "2026-12-08T01:56:06.726462Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Scheduled",
+      "object": "Pod/model-7c868dfc49-kpsb9",
+      "message": "Successfully assigned demo/model-7c868dfc49-kpsb9 to tidewatch-lab-control-plane",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:06.731144Z",
+      "last_seen": "2026-12-08T01:56:06.731144Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Pulled",
+      "object": "Pod/agent-fbdb89b9f-mjsd5",
+      "message": "Container image \"tidewatch-agent:0.2.0\" already present on machine and can be accessed by the pod",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Created",
+      "object": "Pod/agent-fbdb89b9f-mjsd5",
+      "message": "Container created",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Started",
+      "object": "Pod/agent-fbdb89b9f-mjsd5",
+      "message": "Container started",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Pulled",
+      "object": "Pod/model-7c868dfc49-kpsb9",
+      "message": "Container image \"tidewatch-agent:0.2.0\" already present on machine and can be accessed by the pod",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Created",
+      "object": "Pod/model-7c868dfc49-kpsb9",
+      "message": "Container created",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Started",
+      "object": "Pod/model-7c868dfc49-kpsb9",
+      "message": "Container started",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:07Z",
+      "last_seen": "2026-12-08T01:56:07Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled down replica set agent-fbdb89b9f from 1 to 0",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:13Z",
+      "last_seen": "2026-12-08T01:56:13Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "Killing",
+      "object": "Pod/agent-fbdb89b9f-mjsd5",
+      "message": "Stopping container agent",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:13Z",
+      "last_seen": "2026-12-08T01:56:13Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulDelete",
+      "object": "ReplicaSet/agent-fbdb89b9f",
+      "message": "Deleted pod: agent-fbdb89b9f-mjsd5",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:13Z",
+      "last_seen": "2026-12-08T01:56:13Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "ScalingReplicaSet",
+      "object": "Deployment/agent",
+      "message": "Scaled up replica set agent-7ccff9c588 from 0 to 1",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:14Z",
+      "last_seen": "2026-12-08T01:56:14Z"
+    },
+    {
+      "type": "Normal",
+      "reason": "SuccessfulCreate",
+      "object": "ReplicaSet/agent-7ccff9c588",
+      "message": "Created pod: agent-7ccff9c588-ltl6h",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:14Z",
+      "last_seen": "2026-12-08T01:56:14Z"
+    },
+    {
+      "type": "Warning",
+      "reason": "FailedScheduling",
+      "object": "Pod/agent-7ccff9c588-ltl6h",
+      "message": "0/1 nodes are available: 1 Insufficient memory. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+      "count": 1,
+      "first_seen": "2026-12-08T01:56:14.047109Z",
+      "last_seen": "2026-12-08T01:56:14.047109Z"
+    }
+  ]
+}

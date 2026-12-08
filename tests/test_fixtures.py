@@ -17,6 +17,7 @@ NAMES = [
     "llm-bad-key",
     "llm-rate-limit",
     "llm-timeout",
+    "pending",
 ]
 # The lab's fake API key is `openssl rand -hex 16`: 32 hex characters in a row.
 KEY_LIKE = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
@@ -111,3 +112,17 @@ def test_llm_fixture_is_green_in_kubectl_but_logs_upstream_failures(name, expect
     assert sum(expected in line for line in agent.recent_logs) >= 2
     (model_pod,) = pods_with(snap, "model")
     assert all(c.ready for c in model_pod.containers)
+
+
+def test_pending_fixture_captures_the_scheduling_failure():
+    snap = load("pending")
+    (pod,) = pods_with(snap, "agent")
+    assert pod.phase == "Pending" and pod.conditions.get("PodScheduled") == "False"
+    assert pod.containers == []  # never scheduled, so no container statuses
+    assert any(
+        e.reason == "FailedScheduling"
+        and e.object == f"Pod/{pod.name}"
+        and "Insufficient memory" in (e.message or "")
+        for e in snap.events
+    )
+    assert snap.deployments[0].containers[0].memory_request == "64Gi"

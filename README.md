@@ -31,6 +31,7 @@ Because diagnosis runs on a snapshot, you can scan offline: `tidewatch scan --fr
 | `image-pull-failed` | critical | The image can't be pulled (wrong name or tag, missing registry access). |
 | `container-exits-on-start` | critical | The container keeps exiting, with the log line that explains why (for example a missing setting). |
 | `oom-killed` | critical | The container is killed for exceeding its memory limit. |
+| `pod-pending` | critical | The pod can't be scheduled on any node; quotes the scheduler's reason (for example insufficient memory) and the pod's requests. |
 | `llm-upstream-auth-failed` | critical | The LLM provider rejects the credentials (401/403) while the pod looks healthy. |
 | `llm-upstream-rate-limited` | warning | The LLM provider is rate-limiting (429). |
 | `llm-upstream-timeout` | critical | Calls to the LLM provider time out. |
@@ -91,7 +92,7 @@ Narrow and bound what's read: `-l app=agent` (pods only), `--log-lines 50`, `--l
 ```sh
 lab/cluster.sh up            # kind cluster "tidewatch-lab"
 lab/patient.sh up            # the fake agent + fake model provider in namespace "demo"
-lab/scenario.sh list         # failure scenarios: bad image, missing key, memory, LLM auth/rate limit/timeout
+lab/scenario.sh list         # failure scenarios: bad image, missing key, memory, LLM auth/rate limit/timeout, pending
 lab/scenario.sh apply-random # blind mode: diagnose it yourself, then `lab/scenario.sh reveal`
 uv run tidewatch scan --context kind-tidewatch-lab -n demo
 lab/scenario.sh reset

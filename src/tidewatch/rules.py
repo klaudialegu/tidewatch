@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from tidewatch.findings import Finding, Severity
-from tidewatch.snapshot import ContainerSpec, ContainerStatus, Pod, Snapshot
+from tidewatch.snapshot import ContainerSpec, ContainerStatus, Deployment, Pod, Snapshot
 
 RuleFn = Callable[[Pod, Snapshot], list[Finding]]
 
@@ -58,17 +58,24 @@ def pick_log_lines(lines: list[str], limit: int = 3) -> list[str]:
     return [line for line in lines if ERROR_LINE.search(line)][-limit:]
 
 
-def container_spec(pod: Pod, snapshot: Snapshot, container: str) -> ContainerSpec | None:
-    """The container's spec from the pod's Deployment (via its ReplicaSet owner), if any."""
+def pod_deployment(pod: Pod, snapshot: Snapshot) -> Deployment | None:
+    """The pod's Deployment (via its ReplicaSet owner), if it's in the snapshot."""
     if not pod.owner or not pod.owner.startswith("ReplicaSet/"):
         return None
     deployment_name = RS_HASH.sub("", pod.owner.split("/", 1)[1])
-    for deployment in snapshot.deployments:
-        if deployment.name == deployment_name:
-            for spec in deployment.containers:
-                if spec.name == container:
-                    return spec
-    return None
+    return next((d for d in snapshot.deployments if d.name == deployment_name), None)
+
+
+def container_spec(pod: Pod, snapshot: Snapshot, container: str) -> ContainerSpec | None:
+    """The container's spec from the pod's Deployment, if any."""
+    deployment = pod_deployment(pod, snapshot)
+    if deployment is None:
+        return None
+    return next((spec for spec in deployment.containers if spec.name == container), None)
+
+
+def pod_events(pod: Pod, snapshot: Snapshot, reason: str) -> list:
+    return [e for e in snapshot.events if e.object == f"Pod/{pod.name}" and e.reason == reason]
 
 
 def plural(n: int, word: str) -> str:
@@ -235,6 +242,84 @@ def oom_killed(pod: Pod, snapshot: Snapshot) -> list[Finding]:
             )
         )
     return findings
+
+
+# Next steps for the scheduler's reasons, in this order; a message can name several.
+SCHEDULER_HINTS = [
+    (
+        re.compile(r"\bInsufficient\b"),
+        "Compare the pod's requests with the free capacity on the nodes (kubectl describe nodes, "
+        "Allocated resources), then lower resources.requests in the Deployment or add capacity.",
+    ),
+    (
+        re.compile(r"\btaint", re.IGNORECASE),
+        "Check the nodes' taints (kubectl describe nodes) and add a matching toleration to the "
+        "pod, or run it on nodes without that taint.",
+    ),
+    (
+        re.compile(r"\b(?:affinity|selector)\b", re.IGNORECASE),
+        "Check the pod's nodeSelector and affinity against the node labels: "
+        "kubectl get nodes --show-labels.",
+    ),
+    (
+        re.compile(r"PersistentVolumeClaim", re.IGNORECASE),
+        "Check the volume claim: kubectl describe pvc <claim>. It needs a StorageClass that can "
+        "provision it.",
+    ),
+]
+
+
+def requests_line(pod: Pod, snapshot: Snapshot) -> str | None:
+    deployment = pod_deployment(pod, snapshot)
+    if deployment is None:
+        return None
+    parts = []
+    for spec in deployment.containers:
+        amounts = [
+            f"{kind} {value}"
+            for kind, value in (("memory", spec.memory_request), ("cpu", spec.cpu_request))
+            if value
+        ]
+        if amounts:
+            parts.append(f"{spec.name} " + ", ".join(amounts))
+    return "requests: " + "; ".join(parts) if parts else None
+
+
+@rule("pod-pending", "critical", "Pod can't be scheduled")
+def pod_pending(pod: Pod, snapshot: Snapshot) -> list[Finding]:
+    if pod.phase != "Pending" or pod.conditions.get("PodScheduled") != "False":
+        return []  # scheduled pods that are still pulling or creating belong to other rules
+    evidence = ["phase Pending, not scheduled on any node (PodScheduled=False)"]
+    events = pod_events(pod, snapshot, "FailedScheduling")
+    message = events[-1].message if events else None
+    if message:
+        evidence.append(f"event FailedScheduling (x{events[-1].count}): {message}")
+        reason = message.split(" preemption:")[0].strip()
+        summary = f"Pod {pod.name} can't be placed on any node: {reason}"
+    else:
+        evidence.append(
+            "no FailedScheduling event in the snapshot (events expire after about an hour)"
+        )
+        summary = (
+            f"Pod {pod.name} can't be placed on any node; the snapshot has no scheduler message "
+            f"saying why."
+        )
+    requests = requests_line(pod, snapshot)
+    if requests:
+        evidence.append(requests)
+    steps = [hint for pattern, hint in SCHEDULER_HINTS if message and pattern.search(message)]
+    steps.append(f"Read the scheduler's full message: kubectl describe pod {pod.name}.")
+    return [
+        Finding(
+            rule_id="pod-pending",
+            severity="critical",
+            title="Pod can't be scheduled",
+            object=f"Pod/{pod.name}",
+            summary=summary,
+            evidence=evidence,
+            next_steps=steps,
+        )
+    ]
 
 
 # --- LLM provider (upstream) rules ------------------------------------------------------------
